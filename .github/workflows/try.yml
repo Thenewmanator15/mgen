@@ -1,0 +1,49 @@
+name: try-mac-and-freebsd
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [unchanged, changed]
+        os: [macos-latest, macos-15-intel, freebsd]
+    name: ${{ matrix.os }} ${{ matrix.what }}
+    runs-on: ${{ matrix.os == 'freebsd' && 'ubuntu-latest' || matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.what == 'changed' && 'Thenewmanator15/mgen' || 'USNavalResearchLaboratory/mgen' }}
+          ref: ${{ matrix.what == 'changed' && 'win32-interface-names' || 'master' }}
+          path: mgen
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.what == 'changed' && 'Thenewmanator15/protolib' || 'USNavalResearchLaboratory/protolib' }}
+          ref: ${{ matrix.what == 'changed' && 'win32-dispatcher-wait' || 'master' }}
+          path: mgen/protolib
+      - name: mac
+        if: matrix.os != 'freebsd'
+        run: |
+          uname -a
+          cd mgen/makefiles && make -f Makefile.macosx mgen 2>&1 | tail -15
+          cat > s.mgn <<'E'
+          0.0 ON 1 UDP DST 127.0.0.1/5004 PERIODIC [50 172] COUNT 200
+          5.0 OFF 1
+          E
+          ./mgen ipv4 flush event "LISTEN UDP 5004" output r.drc >/dev/null 2>&1 & P=$!
+          sleep 1; ./mgen ipv4 input s.mgn nolog >/dev/null 2>&1; sleep 1; kill $P
+          echo "RESULT received $(grep -c RECV r.drc) of 200"
+      - name: freebsd
+        if: matrix.os == 'freebsd'
+        uses: vmactions/freebsd-vm@v1
+        with:
+          usesh: true
+          prepare: pkg install -y gmake bash
+          run: |
+            uname -a
+            cd mgen/makefiles && gmake -f Makefile.freebsd mgen 2>&1 | tail -15
+            printf '0.0 ON 1 UDP DST 127.0.0.1/5004 PERIODIC [50 172] COUNT 200\n5.0 OFF 1\n' > s.mgn
+            ./mgen ipv4 flush event "LISTEN UDP 5004" output r.drc >/dev/null 2>&1 & P=$!
+            sleep 1; ./mgen ipv4 input s.mgn nolog >/dev/null 2>&1; sleep 1; kill $P
+            echo "RESULT received $(grep -c RECV r.drc) of 200"
