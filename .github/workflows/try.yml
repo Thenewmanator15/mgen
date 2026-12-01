@@ -39,7 +39,7 @@ jobs:
         uses: vmactions/freebsd-vm@v1
         with:
           usesh: true
-          prepare: pkg install -y gmake bash
+          prepare: pkg install -y gmake && ln -sf /usr/bin/c++ /usr/local/bin/g++
           run: |
             uname -a
             cd mgen/makefiles && gmake -f Makefile.freebsd mgen 2>&1 | tail -15
